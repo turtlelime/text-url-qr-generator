@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Text &amp; URL QR Code Generator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- qrcode-generator library (reliable, pure JS, supports SVG & Canvas matrix output) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Smooth focus rings for keyboard navigation */
+    *:focus-visible {
+      outline: 2px solid #4f46e5;
+      outline-offset: 2px;
+    }
+    /* Checkerboard backdrop for QR preview container */
+    .preview-grid {
+      background-image:
+        linear-gradient(45deg, #f1f5f9 25%, transparent 25%),
+        linear-gradient(-45deg, #f1f5f9 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #f1f5f9 75%),
+        linear-gradient(-45deg, transparent 75%, #f1f5f9 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    /* Custom styling for color inputs */
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid #cbd5e1;
+      border-radius: 0.5rem;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Banner (No alert/confirm used) -->
+  <div id="toast" role="status" aria-live="polite"
+       class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 pointer-events-none transition-all duration-300 ease-out">
+    <div id="toastInner" class="flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg bg-slate-900 text-white text-sm font-medium">
+      <svg id="toastIcon" class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+      </svg>
+      <span id="toastMessage">Done!</span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- Minimal QR Icon -->
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M20 14v.01"></path>
+            <path d="M20 20h-3"></path>
+            <path d="M14 20v.01"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Text &amp; URL QR Code Generator</h1>
+          <p class="text-xs sm:text-sm text-slate-500">Create clean, scannable QR codes instantly in your browser.</p>
+        </div>
+      </div>
+
+      <!-- Privacy Badge -->
+      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium self-start sm:self-auto">
+        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0-1.105.895-2 2-2s2 .895 2 2m-4 0v4m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm3-10V7a3 3 0 016 0v2"/>
+        </svg>
+        <span>100% private &middot; Data stays on your device</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left Column: Input & Customization Controls -->
+      <section aria-label="QR Code Settings" class="lg:col-span-7 space-y-6">
+
+        <!-- Input Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <label for="qrInput" class="text-sm font-semibold text-slate-900">
+              Text or URL
+            </label>
+            <span id="typeBadge" class="hidden inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+              URL detected
+            </span>
+          </div>
+
+          <textarea
+            id="qrInput"
+            rows="4"
+            maxlength="2000"
+            placeholder="Enter a website URL (e.g., https://example.com) or any plain text..."
+            aria-describedby="inputHelp inputError charCount"
+            class="w-full rounded-xl border border-slate-300 bg-slate-50/60 px-4 py-3 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition resize-y"
+          ></textarea>
+
+          <!-- Character count & live validation row -->
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-col gap-1">
+              <p id="inputHelp" class="text-slate-500">
+                Updates live as you type. Tip: Keep text concise for easier scanning.
+              </p>
+              <p id="inputError" role="alert" class="hidden text-rose-600 font-medium flex items-center gap-1">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                </svg>
+                <span id="inputErrorText"></span>
+              </p>
+            </div>
+            <span id="charCount" class="font-mono text-slate-500 tabular-nums">0 / 2000 chars</span>
+          </div>
+
+          <!-- Action Buttons: Sample, Copy Input, Clear, Reset -->
+          <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <button type="button" id="sampleBtn"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 active:scale-[0.98] transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              Try Sample
+            </button>
+            <button type="button" id="copyInputBtn"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              Copy Input
+            </button>
+            <button type="button" id="clearBtn"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700 active:scale-[0.98] transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              Clear
+            </button>
+            <button type="button" id="resetBtn"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 ml-auto active:scale-[0.98] transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              Reset Defaults
+            </button>
+          </div>
+        </div>
+
+        <!-- Customization Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <h2 class="text-sm font-semibold text-slate-900">Customize Appearance</h2>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <!-- Size Selector -->
+            <fieldset>
+              <legend class="block text-xs font-medium text-slate-600 mb-2">Export Size (pixels)</legend>
+              <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Export size">
+                <label class="cursor-pointer">
+                  <input type="radio" name="qrSize" value="256" class="sr-only peer" />
+                  <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400 transition">
+                    256 px
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="qrSize" value="512" checked class="sr-only peer" />
+                  <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400 transition">
+                    512 px
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="qrSize" value="1024" class="sr-only peer" />
+                  <div class="text-center py-2.5 px-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400 transition">
+                    1024 px
+                  </div>
+                </label>
+              </div>
+            </fieldset>
+
+            <!-- Error Correction Level -->
+            <div>
+              <label for="eccSelect" class="block text-xs font-medium text-slate-600 mb-2">Error Correction Level</label>
+              <select id="eccSelect"
+                class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition">
+                <option value="L">L — Low (~7% recovery)</option>
+                <option value="M" selected>M — Medium (~15% recovery)</option>
+                <option value="Q">Q — Quartile (~25% recovery)</option>
+                <option value="H">H — High (~30% recovery)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Colors -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label for="fgColor" class="block text-xs font-medium text-slate-600 mb-2">Foreground Color</label>
+              <div class="flex items-center gap-2.5">
+                <input type="color" id="fgColor" value="#0f172a" class="w-11 h-11 rounded-lg shrink-0" aria-label="Foreground color picker" />
+                <input type="text" id="fgHex" value="#0F172A" maxlength="7" aria-label="Foreground hex color"
+                  class="flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-mono uppercase text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
+              </div>
+            </div>
+            <div>
+              <label for="bgColor" class="block text-xs font-medium text-slate-600 mb-2">Background Color</label>
+              <div class="flex items-center gap-2.5">
+                <input type="color" id="bgColor" value="#ffffff" class="w-11 h-11 rounded-lg shrink-0" aria-label="Background color picker" />
+                <input type="text" id="bgHex" value="#FFFFFF" maxlength="7" aria-label="Background hex color"
+                  class="flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-mono uppercase text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Contrast warning if foreground/background are too similar -->
+          <div id="contrastWarning" role="status" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 flex items-start gap-2">
+            <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+            </svg>
+            <span>Low color contrast detected. Choose a darker foreground and lighter background so cameras can scan your QR code reliably.</span>
+          </div>
+
+          <!-- Quiet Zone / Margin Control -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="marginRange" class="text-xs font-medium text-slate-600">Quiet Zone (Margin)</label>
+              <span id="marginValue" class="text-xs font-mono font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">4 modules</span>
+            </div>
+            <input type="range" id="marginRange" min="0" max="10" step="1" value="4"
+              class="w-full accent-indigo-600 cursor-pointer" />
+            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+              <span>0 (None)</span>
+              <span>4 (Recommended)</span>
+              <span>10 (Wide)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Preview & Export -->
+      <section aria-label="QR Code Preview and Downloads" class="lg:col-span-5 lg:sticky lg:top-24">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-semibold text-slate-900">Live Preview</h2>
+            <span id="qrMeta" class="text-xs text-slate-500 font-mono">512&times;512 px &middot; ECC M</span>
+          </div>
+
+          <!-- Preview Canvas Container -->
+          <div class="preview-grid rounded-2xl border border-slate-200 p-6 flex items-center justify-center min-h-[280px] sm:min-h-[320px]">
+            <!-- Empty State -->
+            <div id="emptyState" class="text-center max-w-[220px] py-6">
+              <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-400">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                  <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                  <path d="M14 14h3v3h-3z"></path>
+                  <path d="M20 20h-3"></path>
+                </svg>
+              </div>
+              <p class="text-sm font-semibold text-slate-700">No QR code yet</p>
+              <p class="text-xs text-slate-500 mt-1">Type text or paste a URL on the left, or click <span class="font-medium text-indigo-600">Try Sample</span>.</p>
+            </div>
+
+            <!-- Actual QR Canvas -->
+            <canvas id="qrCanvas" class="hidden max-w-full h-auto rounded-lg shadow-md" aria-label="Generated QR code preview"></canvas>
+          </div>
+
+          <!-- Download Buttons -->
+          <div class="mt-5 space-y-2.5">
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" id="downloadPngBtn" disabled
+                class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed active:scale-[0.98] transition shadow-sm">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                PNG
+              </button>
+              <button type="button" id="downloadJpgBtn" disabled
+                class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed active:scale-[0.98] transition shadow-sm">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                JPG
+              </button>
+              <button type="button" id="downloadSvgBtn" disabled
+                class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400 disabled:border-slate-200 disabled:cursor-not-allowed active:scale-[0.98] transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+                SVG
+              </button>
+            </div>
+
+            <!-- Copy Image Button -->
+            <button type="button" id="copyImageBtn" disabled
+              class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              Copy QR Image to Clipboard
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- How to Use Section -->
+    <section aria-labelledby="howToUseHeading" class="mt-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <h2 id="howToUseHeading" class="text-sm font-semibold text-slate-900 mb-4">How to use</h2>
+      <ol class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-slate-600">
+        <li class="flex gap-3">
+          <span class="w-6 h-6 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <div>
+            <p class="font-medium text-slate-800">Enter text or a URL</p>
+            <p class="text-xs text-slate-500 mt-0.5">Paste any link or type a short message. Your QR code generates instantly in the preview panel.</p>
+          </div>
+        </li>
+        <li class="flex gap-3">
+          <span class="w-6 h-6 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <div>
+            <p class="font-medium text-slate-800">Customize style &amp; size</p>
+            <p class="text-xs text-slate-500 mt-0.5">Pick your resolution, error correction level, colors, and quiet-zone margin for reliable scanning.</p>
+          </div>
+        </li>
+        <li class="flex gap-3">
+          <span class="w-6 h-6 rounded-full bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <div>
+            <p class="font-medium text-slate-800">Download or copy</p>
+            <p class="text-xs text-slate-500 mt-0.5">Save as PNG, JPG, or scalable SVG, or copy the QR image directly to your clipboard. Always test-scan before printing.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 text-center text-xs text-slate-400">
+    All QR code generation happens locally in your browser. No data is sent to any server.
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Default configuration
+      const DEFAULTS = {
+        text: '',
+        size: 512,
+        ecc: 'M',
+        fg: '#0f172a',
+        bg: '#ffffff',
+        margin: 4,
+        sampleUrl: 'https://www.example.com'
+      };
+
+      // DOM elements
+      const qrInput = document.getElementById('qrInput');
+      const charCount = document.getElementById('charCount');
+      const typeBadge = document.getElementById('typeBadge');
+      const inputError = document.getElementById('inputError');
+      const inputErrorText = document.getElementById('inputErrorText');
+
+      const sampleBtn = document.getElementById('sampleBtn');
+      const copyInputBtn = document.getElementById('copyInputBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      const resetBtn = document.getElementById('resetBtn');
+
+      const sizeRadios = document.querySelectorAll('input[name="qrSize"]');
+      const eccSelect = document.getElementById('eccSelect');
+      const fgColor = document.getElementById('fgColor');
+      const fgHex = document.getElementById('fgHex');
+      const bgColor = document.getElementById('bgColor');
+      const bgHex = document.getElementById('bgHex');
+      const contrastWarning = document.getElementById('contrastWarning');
+      const marginRange = document.getElementById('marginRange');
+      const marginValue = document.getElementById('marginValue');
+
+      const emptyState = document.getElementById('emptyState');
+      const qrCanvas = document.getElementById('qrCanvas');
+      const qrMeta = document.getElementById('qrMeta');
+
+      const downloadPngBtn = document.getElementById('downloadPngBtn');
+      const downloadJpgBtn = document.getElementById('downloadJpgBtn');
+      const downloadSvgBtn = document.getElementById('downloadSvgBtn');
+      const copyImageBtn = document.getElementById('copyImageBtn');
+
+      const toast = document.getElementById('toast');
+      const toastMessage = document.getElementById('toastMessage');
+      const toastIcon = document.getElementById('toastIcon');
+
+      // Current generated QR state
+      let currentQr = null;
+      let toastTimer = null;
+
+      /**
+       * Show a non-blocking toast notification
+       */
+      function showToast(message, isError = false) {
+        toastMessage.textContent = message;
+        if (isError) {
+          toastIcon.className = 'w-4 h-4 text-rose-400 shrink-0';
+          toastIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>';
+        } else {
+          toastIcon.className = 'w-4 h-4 text-emerald-400 shrink-0';
+          toastIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>';
+        }
+        toast.classList.remove('translate-y-20', 'opacity-0', 'pointer-events-none');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add('translate-y-20', 'opacity-0', 'pointer-events-none');
+        }, 2600);
+      }
+
+      /**
+       * Get selected export size in px
+       */
+      function getSelectedSize() {
+        const checked = document.querySelector('input[name="qrSize"]:checked');
+        return checked ? parseInt(checked.value, 10) : DEFAULTS.size;
+      }
+
+      /**
+       * Validate hex color string
+       */
+      function isValidHex(val) {
+        return /^#[0-9A-Fa-f]{6}$/.test(val);
+      }
+
+      /**
+       * Calculate relative luminance for contrast checking
+       */
+      function hexToLuminance(hex) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.substring(0, 2), 16) / 255;
+        const g = parseInt(clean.substring(2, 4), 16) / 255;
+        const b = parseInt(clean.substring(4, 6), 16) / 255;
+        const toLinear = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+      }
+
+      /**
+       * Check contrast ratio between foreground and background
+       */
+      function updateContrastWarning() {
+        const l1 = hexToLuminance(fgColor.value);
+        const l2 = hexToLuminance(bgColor.value);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        contrastWarning.classList.toggle('hidden', ratio >= 3.0);
+      }
+
+      /**
+       * Detect if input looks like a URL
+       */
+      function isLikelyUrl(text) {
+        if (!text) return false;
+        try {
+          const parsed = new URL(text);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      }
+
+      /**
+       * Enable or disable export/copy buttons
+       */
+      function setActionButtonsEnabled(enabled) {
+        downloadPngBtn.disabled = !enabled;
+        downloadJpgBtn.disabled = !enabled;
+        downloadSvgBtn.disabled = !enabled;
+        copyImageBtn.disabled = !enabled;
+        copyInputBtn.disabled = qrInput.value.length === 0;
+      }
+
+      /**
+       * Render QR code onto canvas using crisp pixel-aligned modules
+       */
+      function renderQR() {
+        const rawText = qrInput.value;
+        const trimmed = rawText.trim();
+        const size = getSelectedSize();
+        const ecc = eccSelect.value;
+        const fg = fgColor.value;
+        const bg = bgColor.value;
+        const margin = parseInt(marginRange.value, 10);
+
+        // Update UI counters and badges
+        charCount.textContent = `${rawText.length} / 2000 chars`;
+        marginValue.textContent = `${margin} ${margin === 1 ? 'module' : 'modules'}`;
+        qrMeta.textContent = `${size}\u00d7${size} px \u00b7 ECC ${ecc}`;
+        typeBadge.classList.toggle('hidden', !isLikelyUrl(trimmed));
+        updateContrastWarning();
+
+        // Hide previous errors
+        inputError.classList.add('hidden');
+        inputErrorText.textContent = '';
+
+        // Empty state
+        if (!trimmed) {
+          currentQr = null;
+          qrCanvas.classList.add('hidden');
+          emptyState.classList.remove('hidden');
+          setActionButtonsEnabled(false);
+          return;
+        }
+
+        // Check if library loaded
+        if (typeof window.qrcode !== 'function') {
+          inputErrorText.textContent = 'QR engine failed to load. Please check your connection and reload.';
+          inputError.classList.remove('hidden');
+          setActionButtonsEnabled(false);
+          return;
+        }
+
+        try {
+          // Type number 0 = auto-detect smallest valid version for data + ECC level
+          const qr = window.qrcode(0, ecc);
+          qr.addData(trimmed, 'Byte');
+          qr.make();
+
+          currentQr = qr;
+
+          const moduleCount = qr.getModuleCount();
+          const totalModules = moduleCount + margin * 2;
+          const ctx = qrCanvas.getContext('2d');
+
+          qrCanvas.width = size;
+          qrCanvas.height = size;
+
+          // Draw background
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, size, size);
+
+          // Draw modules with slight overlap prevention / crisp integer edges
+          const moduleSize = size / totalModules;
+          ctx.fillStyle = fg;
+
+          for (let row = 0; row < moduleCount; row++) {
+            for (let col = 0; col < moduleCount; col++) {
+              if (qr.isDark(row, col)) {
+                const x = Math.floor((col + margin) * moduleSize);
+                const y = Math.floor((row + margin) * moduleSize);
+                const nextX = Math.floor((col + margin + 1) * moduleSize);
+                const nextY = Math.floor((row + margin + 1) * moduleSize);
+                ctx.fillRect(x, y, Math.max(1, nextX - x), Math.max(1, nextY - y));
+              }
+            }
+          }
+
+          emptyState.classList.add('hidden');
+          qrCanvas.classList.remove('hidden');
+          setActionButtonsEnabled(true);
+        } catch (err) {
+          currentQr = null;
+          qrCanvas.classList.add('hidden');
+          emptyState.classList.remove('hidden');
+          inputErrorText.textContent = 'Input is too long for the selected error correction level. Try shortening the text or choosing level L.';
+          inputError.classList.remove('hidden');
+          setActionButtonsEnabled(false);
+        }
+      }
+
+      /**
+       * Generate clean SVG markup from the current QR matrix
+       */
+      function buildSvgString() {
+        if (!currentQr) return '';
+        const size = getSelectedSize();
+        const fg = fgColor.value;
+        const bg = bgColor.value;
+        const margin = parseInt(marginRange.value, 10);
+        const moduleCount = currentQr.getModuleCount();
+        const totalModules = moduleCount + margin * 2;
+
+        let pathData = '';
+        for (let row = 0; row < moduleCount; row++) {
+          for (let col = 0; col < moduleCount; col++) {
+            if (currentQr.isDark(row, col)) {
+              pathData += `M${col + margin},${row + margin}h1v1h-1z`;
+            }
+          }
+        }
+
+        return [
+          `<?xml version="1.0" encoding="UTF-8"?>`,
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalModules} ${totalModules}" width="${size}" height="${size}" shape-rendering="crispEdges">`,
+          `  <rect width="100%" height="100%" fill="${bg}"/>`,
+          `  <path d="${pathData}" fill="${fg}"/>`,
+          `</svg>`
+        ].join('\n');
+      }
+
+      /**
+       * Trigger a browser file download via temporary anchor
+       */
+      function triggerDownload(url, filename) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      // Download PNG
+      downloadPngBtn.addEventListener('click', () => {
+        if (!currentQr) return;
+        const dataUrl = qrCanvas.toDataURL('image/png');
+        triggerDownload(dataUrl, `qr-code-${getSelectedSize()}px.png`);
+        showToast('Downloaded PNG');
+      });
+
+      // Download JPG (flatten onto white/background canvas)
+      downloadJpgBtn.addEventListener('click', () => {
+        if (!currentQr) return;
+        const dataUrl = qrCanvas.toDataURL('image/jpeg', 0.95);
+        triggerDownload(dataUrl, `qr-code-${getSelectedSize()}px.jpg`);
+        showToast('Downloaded JPG');
+      });
+
+      // Download SVG
+      downloadSvgBtn.addEventListener('click', () => {
+        if (!currentQr) return;
+        const svgContent = buildSvgString();
+        const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, `qr-code-${getSelectedSize()}px.svg`);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Downloaded SVG');
+      });
+
+      // Copy QR Image to Clipboard (with graceful fallback message)
+      copyImageBtn.addEventListener('click', async () => {
+        if (!currentQr) return;
+        if (navigator.clipboard && typeof window.ClipboardItem === 'function') {
+          try {
+            qrCanvas.toBlob(async (blob) => {
+              if (!blob) {
+                showToast('Could not create image blob.', true);
+                return;
+              }
+              try {
+                await navigator.clipboard.write([
+                  new ClipboardItem({ 'image/png': blob })
+                ]);
+                showToast('QR image copied to clipboard');
+              } catch {
+                showToast('Clipboard blocked by browser. Use PNG download instead.', true);
+              }
+            }, 'image/png');
+          } catch {
+            showToast('Image copy not supported here. Use PNG download instead.', true);
+          }
+        } else {
+          showToast('Image copy not supported in this browser. Use PNG download.', true);
+        }
+      });
+
+      // Copy Input Text
+      copyInputBtn.addEventListener('click', () => {
+        if (!qrInput.value) return;
+        qrInput.select();
+        qrInput.setSelectionRange(0, 99999);
+        try {
+          document.execCommand('copy');
+          showToast('Input text copied');
+        } catch {
+          showToast('Unable to copy text.', true);
+        }
+        window.getSelection().removeAllRanges();
+      });
+
+      // Sample Button
+      sampleBtn.addEventListener('click', () => {
+        qrInput.value = DEFAULTS.sampleUrl;
+        qrInput.focus();
+        renderQR();
+        showToast('Sample URL loaded');
+      });
+
+      // Clear Button
+      clearBtn.addEventListener('click', () => {
+        qrInput.value = '';
+        qrInput.focus();
+        renderQR();
+      });
+
+      // Reset Defaults Button
+      resetBtn.addEventListener('click', () => {
+        qrInput.value = DEFAULTS.text;
+        document.querySelector(`input[name="qrSize"][value="${DEFAULTS.size}"]`).checked = true;
+        eccSelect.value = DEFAULTS.ecc;
+        fgColor.value = DEFAULTS.fg;
+        fgHex.value = DEFAULTS.fg.toUpperCase();
+        bgColor.value = DEFAULTS.bg;
+        bgHex.value = DEFAULTS.bg.toUpperCase();
+        marginRange.value = DEFAULTS.margin;
+        renderQR();
+        showToast('Settings reset to defaults');
+      });
+
+      // Sync color pickers & hex inputs
+      fgColor.addEventListener('input', () => {
+        fgHex.value = fgColor.value.toUpperCase();
+        renderQR();
+      });
+      fgHex.addEventListener('input', () => {
+        const val = fgHex.value.trim();
+        if (isValidHex(val)) {
+          fgColor.value = val;
+          renderQR();
+        }
+      });
+
+      bgColor.addEventListener('input', () => {
+        bgHex.value = bgColor.value.toUpperCase();
+        renderQR();
+      });
+      bgHex.addEventListener('input', () => {
+        const val = bgHex.value.trim();
+        if (isValidHex(val)) {
+          bgColor.value = val;
+          renderQR();
+        }
+      });
+
+      // Live update listeners
+      qrInput.addEventListener('input', renderQR);
+      eccSelect.addEventListener('change', renderQR);
+      marginRange.addEventListener('input', renderQR);
+      sizeRadios.forEach((radio) => radio.addEventListener('change', renderQR));
+
+      // Initial render on load
+      window.addEventListener('load', renderQR);
+    })();
+  </script>
+</body>
+</html>
